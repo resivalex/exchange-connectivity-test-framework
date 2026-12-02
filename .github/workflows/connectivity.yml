@@ -1,0 +1,76 @@
+name: Exchange connectivity
+
+on:
+  push:
+    branches: [main]
+  pull_request:        # PRs run only the smoke-tagged scenarios
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Spec ${{ matrix.spec }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false             # always see both columns of the matrix
+      matrix:
+        spec: [v1, v2]          # v1 = SoupBinTCP (today), v2 = MoldUDP64 (new spec)
+    env:
+      SPEC_VERSION: ${{ matrix.spec }}
+      ROBOT_TAGS: ${{ github.event_name == 'pull_request' && format('smokeAND{0}', matrix.spec) || matrix.spec }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Unit tests (pytest)
+        run: pytest -v
+
+      - name: Spec scenarios (Robot Framework)
+        if: ${{ !cancelled() }}
+        run: >
+          robot --pythonpath . --variable SPEC_VERSION:$SPEC_VERSION
+          --include $ROBOT_TAGS --outputdir results/$SPEC_VERSION tests/robot
+
+      - name: Upload Robot report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-${{ matrix.spec }}
+          path: results/${{ matrix.spec }}
+
+  publish-report:
+    name: Publish reports to GitHub Pages
+    needs: test
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}   # publish red runs too
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: robot-*
+          path: site
+      - name: Index page
+        run: |
+          cat > site/index.html <<'HTML'
+          <h1>Gateway readiness for the exchange spec change</h1>
+          <ul>
+            <li><a href="robot-v1/report.html">v1 - ITCH over SoupBinTCP</a></li>
+            <li><a href="robot-v2/report.html">v2 - ITCH over MoldUDP64</a></li>
+          </ul>
+          HTML
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
