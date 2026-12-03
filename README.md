@@ -31,19 +31,22 @@ Late Packet After Retransmission Is Ignored
 - Original 39 arrives late and is applied twice. Book corrupted.
 - Result: v1 green, v2 red. **Caught before go-live.**
 
-| CI matrix | Failed step |
-|---|---|
-| ![CI matrix](docs/ci-matrix.png) | ![Failed step](docs/failed-step.png) |
+**CI matrix:** v1 green, v2 red.
+
+![CI matrix](docs/ci-matrix.png)
+
+**Failed scenario** in the [published Robot log](https://resivalex.github.io/exchange-connectivity-test-framework/robot-v2/log.html):
+
+![Failed step](docs/failed-step.png)
 
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     spec["Exchange spec"] --> robot["Robot scenarios"]
     robot --> lib["Keyword library (Python)"]
     lib --> gw["Gateway v1 | v2"]
-    sim["Exchange simulator"] -- "feed + faults" --> gw
-    gw -- "orders (OUCH)" --> sim
+    gw <-- "feed + faults / orders (OUCH)" --> sim["Exchange simulator"]
 ```
 
 | Path | Role |
